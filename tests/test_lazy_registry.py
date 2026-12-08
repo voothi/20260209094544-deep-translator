@@ -100,3 +100,63 @@ def test_repeated_access_cached():
     g1 = deep_translator.GoogleTranslator
     g2 = deep_translator.GoogleTranslator
     assert g1 is g2
+
+def test_google_passthrough_does_not_import_requests_or_bs4():
+    code = """
+import sys
+from deep_translator import GoogleTranslator
+translator = GoogleTranslator(source="en", target="en")
+assert translator.translate("hello") == "hello"
+assert "requests" not in sys.modules
+assert "bs4" not in sys.modules
+"""
+    run_in_fresh_process(code)
+
+def test_google_json_client_api_does_not_import_requests_or_bs4():
+    code = """
+import sys
+from unittest.mock import MagicMock, patch
+from deep_translator import GoogleTranslator
+
+with patch("urllib.request.build_opener") as mock_build_opener:
+    mock_opener = MagicMock()
+    mock_build_opener.return_value = mock_opener
+    mock_resp = MagicMock()
+    mock_resp.status = 200
+    mock_resp.headers = None
+    mock_resp.url = "https://clients5.google.com/translate_a/t"
+    mock_resp.read.return_value = b'["Hola mundo"]'
+    mock_opener.open.return_value = mock_resp
+
+    translator = GoogleTranslator(source="en", target="es")
+    assert translator.translate("Hello world") == "Hola mundo"
+
+assert "requests" not in sys.modules
+assert "bs4" not in sys.modules
+"""
+    run_in_fresh_process(code)
+
+def test_google_html_fallback_lazily_imports_bs4_and_parses():
+    code = """
+import sys
+from unittest.mock import MagicMock, patch
+from deep_translator import GoogleTranslator
+
+assert "bs4" not in sys.modules
+with patch("urllib.request.build_opener") as mock_build_opener:
+    mock_opener = MagicMock()
+    mock_build_opener.return_value = mock_opener
+    mock_resp = MagicMock()
+    mock_resp.status = 200
+    mock_resp.headers = None
+    mock_resp.url = "https://translate.google.com/m"
+    mock_resp.read.return_value = b'<div class="t0">Hola mundo</div>'
+    mock_opener.open.return_value = mock_resp
+
+    translator = GoogleTranslator(source="en", target="es")
+    assert translator.translate("Hello world") == "Hola mundo"
+
+assert "bs4" in sys.modules
+assert "requests" not in sys.modules
+"""
+    run_in_fresh_process(code)

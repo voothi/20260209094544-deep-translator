@@ -7,8 +7,6 @@ __copyright__ = "Copyright (C) 2020 Nidhal Baccouri"
 from typing import Any, List, Optional
 import json
 
-from bs4 import BeautifulSoup
-
 from deep_translator.base import BaseTranslator
 from deep_translator.constants import BASE_URLS
 from deep_translator.exceptions import (
@@ -97,6 +95,15 @@ class GoogleTranslator(BaseTranslator):
 
         return None
 
+    def _find_html_translation_element(self, html_text: str):
+        from bs4 import BeautifulSoup
+
+        soup = BeautifulSoup(html_text, "html.parser")
+        element = soup.find(self._element_tag, self._element_query)
+        if not element:
+            element = soup.find(self._element_tag, self._alt_element_query)
+        return element
+
     def _extract_translation(self, text_content: str, original_text: str) -> str:
         """
         Extract translated text from response body, attempting JSON decoding first
@@ -115,12 +122,9 @@ class GoogleTranslator(BaseTranslator):
             pass
 
         # 2. Fallback to BeautifulSoup HTML DOM parsing
-        soup = BeautifulSoup(text_content, "html.parser")
-        element = soup.find(self._element_tag, self._element_query)
+        element = self._find_html_translation_element(text_content)
         if not element:
-            element = soup.find(self._element_tag, self._alt_element_query)
-            if not element:
-                raise TranslationNotFound(original_text)
+            raise TranslationNotFound(original_text)
         return element.get_text(strip=True)
 
     def _check_google_body(self, response) -> None:
@@ -147,12 +151,9 @@ class GoogleTranslator(BaseTranslator):
             pass
 
         # 2. Check HTML elements
-        soup = BeautifulSoup(text_to_check, "html.parser")
-        element = soup.find(self._element_tag, self._element_query)
+        element = self._find_html_translation_element(text_to_check)
         if not element:
-            element = soup.find(self._element_tag, self._alt_element_query)
-            if not element:
-                raise TransientResponseError("No translation element or valid JSON found in Google Translate response", response=response)
+            raise TransientResponseError("No translation element or valid JSON found in Google Translate response", response=response)
 
     def translate(self, text: str, **kwargs) -> str:
         """
